@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tic-Tac-Toe — Enhanced</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --win:#16a34a; --lose:#ef4444; --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    body{ margin:0; font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; background: linear-gradient(180deg,var(--bg), #071024 120%); color:#e6eef8; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+
+    .app { width:100%; max-width:980px; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:14px; padding:18px; box-shadow: 0 10px 30px rgba(2,6,23,0.6); display:grid; grid-template-columns: 420px 1fr; gap:18px; }
+
+    .panel { background:var(--card); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:12px; align-items:center; }
+    h1{ margin:0; font-size:20px; letter-spacing:0.2px; }
+
+    .board { display:grid; grid-template-columns: repeat(3, 100px); grid-template-rows: repeat(3, 100px); gap:12px; padding:12px; background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005)); border-radius:12px; }
+
+    .cell { width:100px; height:100px; border-radius:10px; background:var(--glass); display:flex; align-items:center; justify-content:center; font-size:48px; user-select:none; cursor:pointer; transition: transform .12s ease, background .12s; color:#e6eef8; perspective:800px; }
+    .cell.disabled{ cursor:not-allowed; opacity:0.7; }
+
+    /* flip animation */
+    .cell .face { width:100%; height:100%; display:flex; align-items:center; justify-content:center; border-radius:10px; backface-visibility:hidden; transform-style:preserve-3d; transition: transform .36s cubic-bezier(.2,.9,.3,1); }
+    .cell .front{ transform: rotateX(0deg); }
+    .cell.flipped .front{ transform: rotateX(180deg); }
+
+    .cell.x { color:#60a5fa; }
+    .cell.o { color:#f472b6; }
+
+    .controls { display:flex; gap:10px; width:100%; justify-content:center; margin-top:8px; }
+    .btn { padding:10px 14px; border-radius:10px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border:1px solid rgba(255,255,255,0.03); color:var(--muted); cursor:pointer; font-weight:600; }
+    .btn.primary{ color:white; border-color: rgba(6,182,212,0.18); box-shadow: 0 6px 18px rgba(6,182,212,0.06);} .btn.warn{ border-color: rgba(239,68,68,0.12); color:#ffdcdc; }
+
+    .info { background:var(--card); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:12px; }
+    .row{ display:flex; gap:12px; align-items:center; justify-content:space-between; }
+    .muted{ color:var(--muted); font-size:13px; }
+
+    .mode-select{ display:flex; gap:8px; }
+    .chip{ padding:8px 12px; border-radius:999px; cursor:pointer; border:1px solid rgba(255,255,255,0.03); background:transparent; font-weight:700; color:var(--muted); }
+    .chip.active{ background:linear-gradient(90deg, rgba(6,182,212,0.12), rgba(96,165,250,0.06)); color:white; border-color: rgba(6,182,212,0.12); box-shadow: 0 8px 20px rgba(6,182,212,0.04); }
+
+    .status{ font-size:16px; font-weight:700; color:var(--accent); }
+    .scoreboard{ display:flex; gap:12px; justify-content:space-between; align-items:center; margin-top:6px; }
+    .score{ padding:12px; flex:1; background: rgba(255,255,255,0.015); border-radius:8px; text-align:center; }
+    .score h3{ margin:0; font-size:14px; color:var(--muted); font-weight:600; } .score p{ margin:6px 0 0 0; font-size:20px; font-weight:800; }
+
+    .highlight-win{ box-shadow: 0 8px 30px rgba(22,163,74,0.12); border: 1px solid rgba(22,163,74,0.12); animation: pulseWin 900ms ease-in-out infinite alternate; }
+    @keyframes pulseWin{ from{ transform: translateY(0) scale(1);} to{ transform: translateY(-6px) scale(1.03);} }
+
+    .highlight-draw{ box-shadow: 0 8px 30px rgba(148,163,184,0.06); border: 1px solid rgba(148,163,184,0.06); }
+
+    .small { font-size:13px; color:var(--muted); }
+
+    .footer{ font-size:13px; color:var(--muted); text-align:center; margin-top:6px; }
+
+    /* timer bar */
+    .timer { height:8px; background: rgba(255,255,255,0.03); border-radius:8px; overflow:hidden; }
+    .timer .bar{ height:100%; width:100%; transition: width 0.2s linear; background: linear-gradient(90deg, rgba(6,182,212,0.8), rgba(96,165,250,0.6)); }
+
+    /* responsive */
+    @media (max-width:920px){ .app{ grid-template-columns: 1fr; } .board{ grid-template-columns: repeat(3, 84px); grid-template-rows: repeat(3,84px); gap:10px; } .cell{ width:84px; height:84px; font-size:40px; } }
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Tic Tac Toe Enhanced">
+    <div class="panel">
+      <h1>Tic-Tac-Toe — Enhanced</h1>
+      <div class="muted">New: difficulty, per-move timer, sounds, animations, smarter undo & logs.</div>
+
+      <div id="board" class="board" role="grid" aria-label="game board"></div>
+
+      <div class="controls" role="group" aria-label="controls">
+        <button id="restartBtn" class="btn primary">Restart</button>
+        <button id="undoBtn" class="btn">Undo</button>
+        <button id="clearScoreBtn" class="btn warn">Clear Score</button>
+      </div>
+
+      <div style="width:100%; display:flex; gap:8px; align-items:center; margin-top:8px;">
+        <div style="flex:1;">
+          <div class="muted">Move Timer</div>
+          <div class="timer" aria-hidden="true"><div id="timerBar" class="bar" style="width:100%"></div></div>
+        </div>
+        <div style="width:120px;">
+          <div class="muted">Seconds</div>
+          <select id="timerSelect" class="chip" style="width:100%; text-align:center;"> 
+            <option value="0">Off</option>
+            <option value="5">5</option>
+            <option value="8" selected>8</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="footer small">Tip: Press R to restart, U to undo, C to toggle PvC.</div>
+    </div>
+
+    <div class="info">
+      <div class="row">
+        <div>
+          <div class="muted">Mode</div>
+          <div class="mode-select" role="tablist" aria-label="game mode">
+            <button id="pvpBtn" class="chip active" role="tab" aria-selected="true">Player vs Player</button>
+            <button id="pvcBtn" class="chip" role="tab" aria-selected="false">Player vs Computer</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="muted">First Player</div>
+          <div style="display:flex; gap:8px;">
+            <div id="firstX" class="chip active" data-first="X">X</div>
+            <div id="firstO" class="chip" data-first="O">O</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="muted">Difficulty</div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button id="easyBtn" class="chip">Easy</button>
+          <button id="medBtn" class="chip">Medium</button>
+          <button id="hardBtn" class="chip active">Hard</button>
+          <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
+            <label class="small muted">Sounds</label>
+            <input id="toggleSound" type="checkbox" checked />
+            <label class="small muted">Animations</label>
+            <input id="toggleAnim" type="checkbox" checked />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="muted">Status</div>
+        <div id="status" class="status">X's turn</div>
+      </div>
+
+      <div>
+        <div class="muted">Scoreboard</div>
+        <div class="scoreboard">
+          <div id="scoreX" class="score"><h3>X</h3><p>0</p></div>
+          <div id="scoreT" class="score"><h3>Draws</h3><p>0</p></div>
+          <div id="scoreO" class="score"><h3>O</h3><p>0</p></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="muted">Game Log (latest on top)</div>
+        <ol id="log" style="margin:8px 0 0 0; padding-left:18px; max-height:220px; overflow:auto;"></ol>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* -------------------------
+       DOM refs
+       -------------------------*/
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const restartBtn = document.getElementById('restartBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const clearScoreBtn = document.getElementById('clearScoreBtn');
+    const pvpBtn = document.getElementById('pvpBtn');
+    const pvcBtn = document.getElementById('pvcBtn');
+    const firstX = document.getElementById('firstX');
+    const firstO = document.getElementById('firstO');
+    const scoreX = document.getElementById('scoreX').querySelector('p');
+    const scoreO = document.getElementById('scoreO').querySelector('p');
+    const scoreT = document.getElementById('scoreT').querySelector('p');
+    const logEl = document.getElementById('log');
+    const easyBtn = document.getElementById('easyBtn');
+    const medBtn = document.getElementById('medBtn');
+    const hardBtn = document.getElementById('hardBtn');
+    const toggleSound = document.getElementById('toggleSound');
+    const toggleAnim = document.getElementById('toggleAnim');
+    const timerBar = document.getElementById('timerBar');
+    const timerSelect = document.getElementById('timerSelect');
+
+    /* -------------------------
+       State
+       -------------------------*/
+    let board = Array(9).fill(null);
+    let currentPlayer = 'X';
+    let startingPlayer = 'X';
+    let scores = { X:0, O:0, T:0 };
+    let gameOver = false;
+    let vsComputer = false;
+    let history = []; // move history
+    let allowUndo = true;
+    const WIN_LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+    // new features state
+    let difficulty = 'hard'; // easy | med | hard
+    let timerSeconds = Number(timerSelect.value); // 0 => off
+    let timerRemaining = 0; let timerInterval = null;
+
+    /* -------------------------
+       Helpers
+       -------------------------*/
+    function createBoardUI(){
+      boardEl.innerHTML = '';
+      for(let i=0;i<9;i++){
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.setAttribute('data-index', i);
+        cell.setAttribute('role','button');
+        cell.setAttribute('aria-label','cell '+(i+1));
+        cell.innerHTML = `<div class="face front"></div>`; // simple face for animation
+        cell.addEventListener('click', onCellClick);
+        boardEl.appendChild(cell);
+      }
+    }
+
+    function renderBoard(){
+      for(let i=0;i<9;i++){
+        const cell = boardEl.children[i];
+        const face = cell.querySelector('.front');
+        face.textContent = board[i] || '';
+        cell.classList.toggle('x', board[i]==='X');
+        cell.classList.toggle('o', board[i]==='O');
+        cell.classList.toggle('disabled', !!board[i] || gameOver);
+        if(toggleAnim.checked){
+          if(board[i]) cell.classList.add('flipped'); else cell.classList.remove('flipped');
+        } else {
+          cell.classList.remove('flipped');
+        }
+      }
+    }
+
+    function setStatus(text, tone='neutral'){
+      statusEl.textContent = text;
+      if(tone==='win') statusEl.style.color = 'var(--win)';
+      else if(tone==='lose') statusEl.style.color = 'var(--lose)';
+      else statusEl.style.color = 'var(--accent)';
+    }
+
+    function checkResult(b){
+      for(const line of WIN_LINES){
+        const [a,b1,c] = line;
+        if(b[a] && b[a] === b[b1] && b[a] === b[c]) return { winner: b[a], line };
+      }
+      if(b.every(Boolean)) return { winner: null, line: null, draw:true };
+      return { winner: undefined };
+    }
+
+    function highlightLine(line){
+      for(const cell of boardEl.children) { cell.classList.remove('highlight-win','highlight-draw'); }
+      if(!line) return;
+      for(const idx of line) boardEl.children[idx].classList.add('highlight-win');
+    }
+
+    function updateScoreboard(){ scoreX.textContent = scores.X; scoreO.textContent = scores.O; scoreT.textContent = scores.T; }
+
+    function addLog(text){ const li = document.createElement('li'); li.textContent = `${(new Date()).toLocaleTimeString()} — ${text}`; logEl.prepend(li); while(logEl.children.length > 50) logEl.removeChild(logEl.lastChild); }
+
+    /* -------------------------
+       Move / Game control
+       -------------------------*/
+    function makeMove(idx, p, record=true){
+      if(gameOver || board[idx]) return false;
+      board[idx] = p;
+      if(record) history.push({ idx, player:p, boardSnapshot: board.slice() });
+      renderBoard();
+      const res = checkResult(board);
+      if(res.winner!==undefined){ handleGameOver(res); }
+      else { currentPlayer = (p==='X') ? 'O' : 'X'; setStatus(`${currentPlayer}'s turn`); startTimer(); }
+      playSound('place');
+      return true;
+    }
+
+    function handleGameOver(result){
+      gameOver = true; stopTimer();
+      if(result && result.winner){ setStatus(`${result.winner} wins!`, 'win'); scores[result.winner]++; highlightLine(result.line); addLog(`${result.winner} won (line ${result.line.join('-')})`); playSound('win'); }
+      else { setStatus(`Draw`, 'neutral'); scores.T++; for(const c of boardEl.children) c.classList.add('highlight-draw'); addLog(`Draw`); playSound('draw'); }
+      updateScoreboard();
+    }
+
+    function undo(){
+      if(!allowUndo || history.length===0) return;
+      // If PvC and last move was AI, undo two moves to restore human turn
+      if(vsComputer){
+        // pop last (AI) move
+        const last = history.pop();
+        // pop previous (human) move if exists
+        if(history.length>0) history.pop();
+        // restore snapshot
+        if(history.length>0) board = history[history.length-1].boardSnapshot.slice(); else board = Array(9).fill(null);
+        gameOver = false; currentPlayer = getHumanMarker();
+        renderBoard(); setStatus(`${currentPlayer}'s turn`); addLog(`Undo (PvC): reverted last round`); highlightLine(null);
+      } else {
+        // PvP: just undo last move
+        const last = history.pop();
+        if(history.length>0) board = history[history.length-1].boardSnapshot.slice(); else board = Array(9).fill(null);
+        gameOver = false; currentPlayer = last.player; renderBoard(); setStatus(`${currentPlayer}'s turn`); addLog(`Undo move at ${last.idx + 1} by ${last.player}`); highlightLine(null);
+      }
+      playSound('undo'); startTimer();
+    }
+
+    function restart(newStarting){ board = Array(9).fill(null); history = []; gameOver = false; if(newStarting) startingPlayer = newStarting; currentPlayer = startingPlayer; renderBoard(); highlightLine(null); setStatus(`${currentPlayer}'s turn`); addLog(`New round (starting: ${startingPlayer})`); if(vsComputer && currentPlayer !== getHumanMarker()) { setTimeout(()=>aiMove(), 350); } startTimer(); }
+
+    function clearScore(){ scores = { X:0, O:0, T:0 }; updateScoreboard(); addLog('Scores cleared'); }
+
+    function getHumanMarker(){ if(!vsComputer) return null; return startingPlayer; }
+
+    /* -------------------------
+       AI: three levels
+       -------------------------*/
+    function aiMove(){
+      const human = getHumanMarker(); const aiMarker = (human==='X') ? 'O' : 'X'; const humanMarker = human;
+      let move = null;
+      if(difficulty === 'easy') move = aiRandomMove(board);
+      else if(difficulty === 'med') move = aiMediumMove(board, aiMarker, humanMarker);
+      else move = findBestMove(board, aiMarker, humanMarker); // minimax
+      if(move !== null){ makeMove(move, aiMarker); addLog(`AI (${aiMarker}) moved at ${move+1}`); }
+      else playSound('place');
+    }
+
+    function aiRandomMove(bd){ const avail = bd.map((v,i)=>v?null:i).filter(v=>v!==null); if(avail.length===0) return null; return avail[Math.floor(Math.random()*avail.length)]; }
+
+    function aiMediumMove(bd, aiMarker, humanMarker){ // try win, block, else prefer center, corners, sides
+      // win
+      for(let i=0;i<9;i++){ if(!bd[i]){ bd[i]=aiMarker; if(checkResult(bd).winner===aiMarker){ bd[i]=null; return i; } bd[i]=null; }}
+      // block
+      for(let i=0;i<9;i++){ if(!bd[i]){ bd[i]=humanMarker; if(checkResult(bd).winner===humanMarker){ bd[i]=null; return i; } bd[i]=null; }}
+      // prefer center
+      if(!bd[4]) return 4;
+      // corners
+      const corners=[0,2,6,8].filter(i=>!bd[i]); if(corners.length) return corners[Math.floor(Math.random()*corners.length)];
+      const sides=[1,3,5,7].filter(i=>!bd[i]); if(sides.length) return sides[Math.floor(Math.random()*sides.length)];
+      return null;
+    }
+
+    // Minimax (hard) — unchanged logic but robust
+    function findBestMove(bd, aiMarker, humanMarker){ if(bd.every(v=>v===null)) return 4; let bestScore=-Infinity, best=null; for(let i=0;i<9;i++){ if(!bd[i]){ bd[i]=aiMarker; const score=minimax(bd,0,false,aiMarker,humanMarker); bd[i]=null; if(score>bestScore){ bestScore=score; best=i; }}} return best; }
+    function minimax(bd,depth,isMax,aiMarker,humanMarker){ const res=checkResult(bd); if(res.winner===aiMarker) return 10-depth; if(res.winner===humanMarker) return depth-10; if(res.winner===null && bd.every(Boolean)) return 0; if(isMax){ let best=-Infinity; for(let i=0;i<9;i++){ if(!bd[i]){ bd[i]=aiMarker; const val=minimax(bd,depth+1,false,aiMarker,humanMarker); bd[i]=null; best=Math.max(best,val);} } return best; } else { let best=Infinity; for(let i=0;i<9;i++){ if(!bd[i]){ bd[i]=humanMarker; const val=minimax(bd,depth+1,true,aiMarker,humanMarker); bd[i]=null; best=Math.min(best,val);} } return best; }}
+
+    /* -------------------------
+       Timer logic
+       -------------------------*/
+    function startTimer(){ stopTimer(); timerSeconds = Number(timerSelect.value); if(timerSeconds<=0){ timerBar.style.width='0%'; return; } timerRemaining = timerSeconds; updateTimerBar(); timerInterval = setInterval(()=>{ timerRemaining--; if(timerRemaining<=0){ clearInterval(timerInterval); handleTimerExpire(); } updateTimerBar(); }, 1000); }
+    function stopTimer(){ if(timerInterval) clearInterval(timerInterval); timerInterval=null; }
+    function updateTimerBar(){ if(timerSeconds<=0){ timerBar.style.width='0%'; return;} const pct = Math.max(0, (timerRemaining / timerSeconds)*100); timerBar.style.width = pct + '%'; }
+    function handleTimerExpire(){ addLog(`Timer expired for ${currentPlayer}`); playSound('timeout'); if(vsComputer){ // if human timed out, let AI move
+        if(currentPlayer === getHumanMarker()) aiMove(); else { // AI timed out (unlikely), make random
+          const avail = board.map((v,i)=>v?null:i).filter(v=>v!==null); if(avail.length) makeMove(avail[Math.floor(Math.random()*avail.length)], currentPlayer);
+        }
+      } else {
+        // PvP: skip turn (treat as forfeit of move)
+        currentPlayer = (currentPlayer==='X')? 'O' : 'X'; setStatus(`${currentPlayer}'s turn`); startTimer(); }
+    }
+
+    /* -------------------------
+       Sounds (WebAudio) — no external files
+       -------------------------*/
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = AudioCtx ? new AudioCtx() : null;
+    function playTone(freq, dur=0.08, type='sine'){ if(!audioCtx || !toggleSound.checked) return; const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type = type; o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination); g.gain.value = 0.0001; o.start(); g.gain.exponentialRampToValueAtTime(0.12, audioCtx.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur); o.stop(audioCtx.currentTime + dur + 0.02); }
+    function playSound(name){ if(!toggleSound.checked) return; if(name==='place') playTone(880,0.08); else if(name==='win') playTone(520,0.28,'triangle'); else if(name==='draw') playTone(260,0.18); else if(name==='undo') playTone(660,0.12); else if(name==='timeout') playTone(180,0.35,'sawtooth'); }
+
+    /* -------------------------
+       Event handlers & init
+       -------------------------*/
+    function onCellClick(e){ const idx = Number(e.currentTarget.dataset.index); if(board[idx] || gameOver) return; // ignore
+      // in PvC, only allow human to click on their turn
+      if(vsComputer){ const human = getHumanMarker(); const humanTurn = currentPlayer === human; if(!humanTurn) return; }
+      makeMove(idx, currentPlayer);
+      if(vsComputer && !gameOver){ // if AI should move next
+        if(currentPlayer !== getHumanMarker()) return; // human clicked when not their turn
+        // AI moves after short delay
+        setTimeout(()=>{ if(!gameOver) aiMove(); }, 320);
+      }
+    }
+
+    createBoardUI(); restart(); updateScoreboard();
+
+    // mode toggles
+    pvpBtn.addEventListener('click', ()=>{ vsComputer=false; pvpBtn.classList.add('active'); pvcBtn.classList.remove('active'); addLog('Switched to Player vs Player'); restart(); });
+    pvcBtn.addEventListener('click', ()=>{ vsComputer=true; pvcBtn.classList.add('active'); pvpBtn.classList.remove('active'); addLog('Switched to Player vs Computer'); restart(); });
+
+    // first player toggles
+    firstX.addEventListener('click', ()=>{ firstX.classList.add('active'); firstO.classList.remove('active'); startingPlayer='X'; addLog('Starting player set to X'); restart('X'); });
+    firstO.addEventListener('click', ()=>{ firstO.classList.add('active'); firstX.classList.remove('active'); startingPlayer='O'; addLog('Starting player set to O'); restart('O'); });
+
+    // difficulty
+    easyBtn.addEventListener('click', ()=>{ difficulty='easy'; easyBtn.classList.add('active'); medBtn.classList.remove('active'); hardBtn.classList.remove('active'); addLog('Difficulty: Easy'); });
+    medBtn.addEventListener('click', ()=>{ difficulty='med'; medBtn.classList.add('active'); easyBtn.classList.remove('active'); hardBtn.classList.remove('active'); addLog('Difficulty: Medium'); });
+    hardBtn.addEventListener('click', ()=>{ difficulty='hard'; hardBtn.classList.add('active'); easyBtn.classList.remove('active'); medBtn.classList.remove('active'); addLog('Difficulty: Hard'); });
+
+    restartBtn.addEventListener('click', ()=>{ restart(); playSound('place'); });
+    undoBtn.addEventListener('click', ()=>{ undo(); });
+    clearScoreBtn.addEventListener('click', ()=>{ clearScore(); });
+
+    window.addEventListener('keydown', (e)=>{ if(e.key==='r' || e.key==='R') restart(); if(e.key==='u' || e.key==='U') undo(); if(e.key==='c' || e.key==='C'){ if(vsComputer) pvpBtn.click(); else pvcBtn.click(); } });
+
+    // timer UI change
+    timerSelect.addEventListener('change', ()=>{ startTimer(); addLog(`Timer set to ${timerSelect.value} sec`); });
+
+    // toggle sound/anim
+    toggleSound.addEventListener('change', ()=>{ addLog(`Sounds ${toggleSound.checked? 'enabled':'disabled'}`); });
+    toggleAnim.addEventListener('change', ()=>{ renderBoard(); addLog(`Animations ${toggleAnim.checked? 'enabled':'disabled'}`); });
+
+    // ensure AI moves if it should on page load
+    if(vsComputer && startingPlayer !== getHumanMarker()){ setTimeout(()=>aiMove(), 450); }
+
+    // initial timer
+    startTimer();
+
+    /* -------------------------
+       Accessibility: focus styles + keyboard cell navigation
+       -------------------------*/
+    boardEl.addEventListener('keydown', (e)=>{ const focused = document.activeElement; if(!focused || !focused.classList.contains('cell')) return; const idx = Number(focused.dataset.index); if(e.key==='ArrowRight') focusCell((idx+1)%9); if(e.key==='ArrowLeft') focusCell((idx+8)%9); if(e.key==='ArrowDown') focusCell((idx+3)%9); if(e.key==='ArrowUp') focusCell((idx+6)%9); if(e.key==='Enter' || e.key===' ') focused.click(); });
+    function focusCell(i){ boardEl.children[i].focus(); }
+
+    // expose a small debug helper if needed
+    window.__tic = { restart, makeMove, board };
+  </script>
+</body>
+</html>
